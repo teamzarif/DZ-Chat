@@ -44,14 +44,26 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Accept SDK licenses
+      - name: Set up Android SDK (NDK + CMake)
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-          sdkmanager --version
-
-      - name: Install NDK and CMake
-        run: |
-          sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          [ -d "$SDK" ] || SDK=/usr/local/lib/android/sdk
+          echo "SDK dir: $SDK"
+          SDKM="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -z "$SDKM" ]; then
+            echo "cmdline-tools not found, downloading..."
+            mkdir -p "$SDK/cmdline-tools"
+            curl -sL -o /tmp/clt.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/clt.zip -d "$SDK/cmdline-tools"
+            [ -d "$SDK/cmdline-tools/cmdline-tools" ] && mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
+            SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "sdkmanager: $SDKM"
+          export PATH="$(dirname "$SDKM"):$PATH"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          "$SDKM" --install "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
+          echo "SDK, NDK and CMake ready"
 
       - name: Build DZ Chat release APK (afat, all ABIs)
         run: |
